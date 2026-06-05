@@ -1,0 +1,35 @@
+name: HippoNick
+version: '${version}'
+
+main: net.mwtw.hippoNick.Core
+api-version: '1.21.6'
+load: POSTWORLD
+depend:
+  - LuckPerms
+softdepend:
+  - PlaceholderAPI
+  - packetevents
+commands:
+  nick:
+    description: Open nickname GUI.
+    usage: /nick <name> [skinPlayer|skinUrl] | /nick clear
+    permission: hipponick.use
+  realname:
+    description: Resolve a nickname to the real player name.
+    usage: /realname [nickname|player]
+    permission: hipponick.realname
+  nickadmin:
+    description: Nick admin controls.
+    usage: /nickadmin <setrank|add|remove|migratestorage|reload>
+    permission: hipponick.admin.setrank
+  unnick:
+    description: Clear nickname and rank override.
+    usage: /unnick
+    permission: hipponick.use
+permissions:
+  hipponick.use:
+    default: op
+  hipponick.realname:
+    default: op
+  hipponick.admin.setrank:
+    default: op

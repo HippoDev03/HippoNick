@@ -1,0 +1,27 @@
+storage:
+  type: file
+  file:
+    name: nick-data.yml
+  mariadb:
+    host: 127.0.0.1
+    port: 3306
+    database: hipponick
+    username: root
+    password: ''
+    ssl: false
+    pool-size: 10
+
+nick:
+  tab-list:
+    enabled: true
+  packet-name:
+    enabled: true
+    fallback-to-real: true
+  skin:
+    enabled: true
+    source: nickname
+    fixed-name: Notch
+    fallback-to-real: true
+  actionbar:
+    enabled: true
+    interval-ticks: 10

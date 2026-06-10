@@ -1,6 +1,5 @@
 package net.mwtw.hippoNick.service;
 
-import net.kyori.adventure.text.Component;
 import net.mwtw.hippoNick.Core;
 import org.bukkit.plugin.Plugin;
 import net.mwtw.hippoNick.domain.DisplayState;
@@ -614,11 +613,8 @@ public final class NickManager {
     }
 
     private void applyBukkitNames(Player player, String effectiveName) {
-        String safe = effectiveName == null || effectiveName.isBlank() ? player.getName() : effectiveName;
-        player.displayName(Component.text(safe));
     }
 
     private void restoreBukkitNames(Player player) {
-        player.displayName(Component.text(player.getName()));
     }
 }

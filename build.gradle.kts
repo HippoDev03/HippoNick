@@ -17,6 +17,7 @@ dependencies {
     compileOnly("net.luckperms:api:5.5")
     compileOnly("com.github.retrooper:packetevents-spigot:2.11.2")
     compileOnly("me.clip:placeholderapi:2.11.6")
+    compileOnly(files("${rootDir}/../HippoTab/build/libs/HippoTab-1.0.0.jar"))
 
     implementation("com.zaxxer:HikariCP:6.3.0")
     implementation("org.mariadb.jdbc:mariadb-java-client:3.5.7")

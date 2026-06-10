@@ -5,14 +5,16 @@ import com.github.retrooper.packetevents.event.PacketListenerAbstract;
 import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfo;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfoUpdate;
 import com.github.retrooper.packetevents.protocol.player.TextureProperty;
 import com.github.retrooper.packetevents.protocol.player.UserProfile;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfo;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfoUpdate;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTabComplete;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTeams;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateScore;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerResetScore;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextReplacementConfig;
 import net.mwtw.hippoNick.domain.DisplayState;
 import net.mwtw.hippoNick.Core;
 import org.bukkit.Bukkit;
@@ -20,9 +22,9 @@ import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 import java.util.logging.Level;
-import java.util.List;
 
 public final class TabPacketNameService {
     private final Core plugin;
@@ -97,17 +99,19 @@ public final class TabPacketNameService {
         boolean changed = false;
         for (WrapperPlayServerPlayerInfoUpdate.PlayerInfo info : wrapper.getEntries()) {
             Player target = Bukkit.getPlayer(info.getProfileId());
-            if (target == null) {
+            if (target == null || !nickManager.isNicked(target)) {
                 continue;
             }
-            if (!nickManager.isNicked(target)) {
-                continue;
-            }
-            UserProfile rewritten = rewriteProfileName(target, info.getGameProfile(), nickManager.resolvePacketProfileName(target));
+            String packetName = nickManager.resolvePacketProfileName(target);
+            UserProfile rewritten = rewriteProfileName(target, info.getGameProfile(), packetName);
             if (rewritten != null) {
                 info.setGameProfile(rewritten);
-                changed = true;
             }
+            Component displayName = info.getDisplayName();
+            if (displayName != null) {
+                info.setDisplayName(replaceNameInComponent(displayName, target.getName(), packetName));
+            }
+            changed = true;
         }
         if (changed) {
             event.markForReEncode(true);
@@ -120,17 +124,19 @@ public final class TabPacketNameService {
         for (WrapperPlayServerPlayerInfo.PlayerData data : wrapper.getPlayerDataList()) {
             UUID uuid = data.getUserProfile().getUUID();
             Player target = Bukkit.getPlayer(uuid);
-            if (target == null) {
+            if (target == null || !nickManager.isNicked(target)) {
                 continue;
             }
-            if (!nickManager.isNicked(target)) {
-                continue;
-            }
-            UserProfile rewritten = rewriteProfileName(target, data.getUserProfile(), nickManager.resolvePacketProfileName(target));
+            String packetName = nickManager.resolvePacketProfileName(target);
+            UserProfile rewritten = rewriteProfileName(target, data.getUserProfile(), packetName);
             if (rewritten != null) {
                 data.setUserProfile(rewritten);
-                changed = true;
             }
+            Component displayName = data.getDisplayName();
+            if (displayName != null) {
+                data.setDisplayName(replaceNameInComponent(displayName, target.getName(), packetName));
+            }
+            changed = true;
         }
         if (changed) {
             event.markForReEncode(true);
@@ -160,14 +166,66 @@ public final class TabPacketNameService {
         }
     }
 
+    private void rewriteUpdateScore(PacketSendEvent event) {
+        WrapperPlayServerUpdateScore wrapper = new WrapperPlayServerUpdateScore(event);
+        String mapped = mapScoreTargetName(wrapper.getEntityName());
+        if (mapped.equals(wrapper.getEntityName())) {
+            return;
+        }
+        wrapper.setEntityName(mapped);
+        event.markForReEncode(true);
+    }
+
+    private void rewriteResetScore(PacketSendEvent event) {
+        WrapperPlayServerResetScore wrapper = new WrapperPlayServerResetScore(event);
+        String mapped = mapScoreTargetName(wrapper.getTargetName());
+        if (mapped.equals(wrapper.getTargetName())) {
+            return;
+        }
+        wrapper.setTargetName(mapped);
+        event.markForReEncode(true);
+    }
+
+    private void rewriteTeamsMembership(PacketSendEvent event) {
+        WrapperPlayServerTeams wrapper = new WrapperPlayServerTeams(event);
+        Collection<String> members = wrapper.getPlayers();
+        if (members == null || members.isEmpty()) {
+            return;
+        }
+        ArrayList<String> remapped = new ArrayList<>(members.size());
+        boolean changed = false;
+        for (String member : members) {
+            String replacement = member;
+            // Try real name lookup first, then scan nicked players by real name
+            Player online = Bukkit.getPlayerExact(member);
+            if (online == null) {
+                for (Player p : Bukkit.getOnlinePlayers()) {
+                    if (p.getName().equalsIgnoreCase(member) && nickManager.isNicked(p)) {
+                        online = p;
+                        break;
+                    }
+                }
+            }
+            if (online != null && nickManager.isNicked(online)) {
+                replacement = nickManager.resolvePacketProfileName(online);
+            }
+            if (!replacement.equals(member)) {
+                changed = true;
+            }
+            remapped.add(replacement);
+        }
+        if (!changed) {
+            return;
+        }
+        wrapper.setPlayers(remapped);
+        event.markForReEncode(true);
+    }
+
     private UserProfile rewriteProfileName(Player target, UserProfile source, String packetName) {
         if (source == null || source.getUUID() == null) {
             return source;
         }
-        String safeName = packetName;
-        if (safeName == null || safeName.isBlank()) {
-            safeName = source.getName();
-        }
+        String safeName = (packetName == null || packetName.isBlank()) ? source.getName() : packetName;
         if (safeName == null || safeName.isBlank()) {
             return source;
         }
@@ -191,52 +249,13 @@ public final class TabPacketNameService {
         return out;
     }
 
-    private void rewriteTeamsMembership(PacketSendEvent event) {
-        WrapperPlayServerTeams wrapper = new WrapperPlayServerTeams(event);
-        Collection<String> members = wrapper.getPlayers();
-        if (members == null || members.isEmpty()) {
-            return;
-        }
-
-        ArrayList<String> remapped = new ArrayList<>(members.size());
-        boolean changed = false;
-        for (String member : members) {
-            String replacement = member;
-            Player online = Bukkit.getPlayerExact(member);
-            if (online != null && nickManager.isNicked(online)) {
-                replacement = nickManager.resolvePacketProfileName(online);
-            }
-            if (!replacement.equals(member)) {
-                changed = true;
-            }
-            remapped.add(replacement);
-        }
-        if (!changed) {
-            return;
-        }
-
-        wrapper.setPlayers(remapped);
-        event.markForReEncode(true);
-    }
-
-    private void rewriteUpdateScore(PacketSendEvent event) {
-        WrapperPlayServerUpdateScore wrapper = new WrapperPlayServerUpdateScore(event);
-        String mapped = mapScoreTargetName(wrapper.getEntityName());
-        if (mapped.equals(wrapper.getEntityName())) {
-            return;
-        }
-        wrapper.setEntityName(mapped);
-        event.markForReEncode(true);
-    }
-
-    private void rewriteResetScore(PacketSendEvent event) {
-        WrapperPlayServerResetScore wrapper = new WrapperPlayServerResetScore(event);
-        String mapped = mapScoreTargetName(wrapper.getTargetName());
-        if (mapped.equals(wrapper.getTargetName())) {
-            return;
-        }
-        wrapper.setTargetName(mapped);
-        event.markForReEncode(true);
+    private Component replaceNameInComponent(Component component, String realName, String nickName) {
+        return component.replaceText(
+            TextReplacementConfig.builder()
+                .matchLiteral(realName)
+                .replacement(nickName)
+                .build()
+        );
     }
 
     private String mapScoreTargetName(String raw) {

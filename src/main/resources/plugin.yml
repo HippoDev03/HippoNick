@@ -9,6 +9,7 @@ depend:
 softdepend:
   - PlaceholderAPI
   - packetevents
+  - HippoTab
 commands:
   nick:
     description: Open nickname GUI.
